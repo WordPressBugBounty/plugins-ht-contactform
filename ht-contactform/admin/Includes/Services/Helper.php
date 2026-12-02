@@ -414,6 +414,65 @@ class Helper {
     }
 
     /**
+     * Validate Cloudflare Turnstile response
+     *
+     * @param string $turnstile_response Turnstile response token
+     * @return array|bool {code: string, message: string, status: int}
+     */
+    public static function validate_turnstile($turnstile_response) {
+        $global_settings = get_option('ht_form_global_settings', []);
+
+        if (empty($global_settings['captcha']['turnstile_secret_key'])) {
+            return [
+                'code' => 'turnstile_not_configured',
+                'message' => __('Cloudflare Turnstile is not configured.', 'ht-contactform'),
+                'status' => 400
+            ];
+        }
+
+        $secret_key = $global_settings['captcha']['turnstile_secret_key'];
+        $turnstile_response = sanitize_text_field($turnstile_response);
+
+        if (empty($turnstile_response)) {
+            return [
+                'code' => 'turnstile_required',
+                'message' => __('Please complete the Cloudflare Turnstile challenge.', 'ht-contactform'),
+                'status' => 400
+            ];
+        }
+
+        // Verify with Cloudflare Turnstile API
+        $response = wp_remote_post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+            'body' => [
+                'secret' => $secret_key,
+                'response' => $turnstile_response,
+                'remoteip' => !empty($global_settings['miscellaneous']['disable_ip_logging']) ? '' : Helper::get_ip(),
+            ],
+        ]);
+
+        if (is_wp_error($response)) {
+            return [
+                'code' => 'turnstile_connection_failed',
+                'message' => __('Failed to connect to Cloudflare Turnstile server.', 'ht-contactform'),
+                'status' => 500
+            ];
+        }
+
+        $body = wp_remote_retrieve_body($response);
+        $result = json_decode($body, true);
+
+        if (!isset($result['success']) || !$result['success']) {
+            return [
+                'code' => 'turnstile_failed',
+                'message' => __('Cloudflare Turnstile verification failed. Please try again.', 'ht-contactform'),
+                'status' => 400
+            ];
+        }
+
+        return true;
+    }
+
+    /**
      * Find the captcha field configured on a form
      *
      * @param array $fields Form fields
@@ -427,6 +486,7 @@ class Helper {
         $defaults = [
             'recaptcha' => 'g-recaptcha-response',
             'hcaptcha'  => 'h-captcha-response',
+            'turnstile' => 'cf-turnstile-response',
         ];
 
         foreach ($fields as $field) {
@@ -471,6 +531,10 @@ class Helper {
 
         if ($captcha_field['type'] === 'hcaptcha') {
             return self::validate_hcaptcha($token);
+        }
+
+        if ($captcha_field['type'] === 'turnstile') {
+            return self::validate_turnstile($token);
         }
 
         return self::validate_recaptcha($token);

@@ -493,6 +493,19 @@ class Form {
                 ],
             ],
             [
+                'id' => 'turnstile',
+                'type' => 'turnstile',
+                'label' => __('Cloudflare Turnstile', 'ht-contactform'),
+                'disabled' => empty($this->global_settings['captcha']['turnstile_secret_key']) || empty($this->global_settings['captcha']['turnstile_site_key']),
+                'disabled_data' => [
+                    'title' => __('Configuration Required', 'ht-contactform'),
+                    'message' => __('Cloudflare Turnstile is not configured, please configure it in Global Settings > Captcha', 'ht-contactform'),
+                ],
+                'settings' => [
+                    self::$field->name_attribute(['value' => 'cf-turnstile-response', 'disabled' => true]),
+                ],
+            ],
+            [
                 'id' => 'email',
                 'type' => 'email',
                 'label' => __('Email', 'ht-contactform'),
@@ -2625,11 +2638,15 @@ class Form {
                             ],
                             [
                                 'value' => 'redirect',
-                                'label' => __('Redirect', 'ht-contactform'),
+                                'label' => __('Custom URL', 'ht-contactform'),
                             ],
                             [
                                 'value' => 'page',
                                 'label' => __('Show Page', 'ht-contactform'),
+                            ],
+                            [
+                                'value' => 'popup',
+                                'label' => __('Popup', 'ht-contactform'),
                             ],
                         ],
                     ]),
@@ -2639,11 +2656,16 @@ class Form {
                         'type' => 'textarea',
                         'value' => __('Thanks for contacting us! We will be in touch with you shortly.', 'ht-contactform'),
                         'dependency' => [
-                            'relation' => 'AND',
+                            'relation' => 'OR',
                             'rules' => [
                                 [
                                     'id' => 'confirmation_type',
                                     'value' => 'message',
+                                    'compare' => '==',
+                                ],
+                                [
+                                    'id' => 'confirmation_type',
+                                    'value' => 'popup',
                                     'compare' => '==',
                                 ]
                             ]
@@ -2654,6 +2676,8 @@ class Form {
                         'label' => __('Confirmation Page', 'ht-contactform'),
                         'type' => 'select',
                         'options' => $this->get_pages(),
+                        'searchable' => true,
+                        'placeholder' => __('Search or select a page', 'ht-contactform'),
                         'dependency' => [
                             'relation' => 'AND',
                             'rules' => [
@@ -2667,7 +2691,7 @@ class Form {
                     ]),
                     self::$field->create([
                         'id' => 'confirmation_redirect',
-                        'label' => __('Confirmation Redirect', 'ht-contactform'),
+                        'label' => __('Redirect URL', 'ht-contactform'),
                         'dependency' => [
                             'relation' => 'AND',
                             'rules' => [
@@ -4921,6 +4945,11 @@ class Form {
                         'id' => 'recaptcha_v2_site_key',
                         'label' => __('Site Key', 'ht-contactform'),
                         'value' => '',
+                        'info' => __('Register your site with reCAPTCHA type "Challenge (v2)" > "I\'m not a robot" Checkbox to get the Site Key and Secret Key.', 'ht-contactform'),
+                        'link' => [
+                            'url' => 'https://www.google.com/recaptcha/admin/create',
+                            'label' => __('Open Google reCAPTCHA admin', 'ht-contactform'),
+                        ],
                         'dependency' => [
                             'relation' => 'AND',
                             'rules' => [
@@ -4956,6 +4985,11 @@ class Form {
                         'id' => 'recaptcha_v3_site_key',
                         'label' => __('Site Key', 'ht-contactform'),
                         'value' => '',
+                        'info' => __('Register your site with reCAPTCHA type "Score based (v3)" to get the Site Key and Secret Key.', 'ht-contactform'),
+                        'link' => [
+                            'url' => 'https://www.google.com/recaptcha/admin/create',
+                            'label' => __('Open Google reCAPTCHA admin', 'ht-contactform'),
+                        ],
                         'dependency' => [
                             'relation' => 'AND',
                             'rules' => [
@@ -4985,9 +5019,36 @@ class Form {
                         'id' => 'hcaptcha_site_key',
                         'label' => __('Site Key', 'ht-contactform'),
                         'value' => '',
+                        'info' => __('Add your site in the hCaptcha dashboard to get the Site Key. The Secret Key is under Settings > Secrets.', 'ht-contactform'),
+                        'link' => [
+                            'url' => 'https://dashboard.hcaptcha.com/',
+                            'label' => __('Open hCaptcha dashboard', 'ht-contactform'),
+                        ],
                     ]),
                     self::$field->create([
                         'id' => 'hcaptcha_secret_key',
+                        'label' => __('Secret Key', 'ht-contactform'),
+                        'type' => 'password',
+                        'value' => '',
+                    ]),
+                    // Cloudflare Turnstile Section
+                    self::$field->create([
+                        'id' => 'turnstile_title',
+                        'type' => 'title',
+                        'label' => __('Cloudflare Turnstile', 'ht-contactform'),
+                    ]),
+                    self::$field->create([
+                        'id' => 'turnstile_site_key',
+                        'label' => __('Site Key', 'ht-contactform'),
+                        'value' => '',
+                        'info' => __('Add a Turnstile widget for your domain to get the Site Key and Secret Key.', 'ht-contactform'),
+                        'link' => [
+                            'url' => 'https://dash.cloudflare.com/?to=/:account/turnstile',
+                            'label' => __('Open Cloudflare Turnstile dashboard', 'ht-contactform'),
+                        ],
+                    ]),
+                    self::$field->create([
+                        'id' => 'turnstile_secret_key',
                         'label' => __('Secret Key', 'ht-contactform'),
                         'type' => 'password',
                         'value' => '',

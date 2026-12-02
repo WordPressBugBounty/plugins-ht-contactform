@@ -89,6 +89,106 @@ const HTFormUtils = {
 /**
  * Message handling module
  */
+/**
+ * Confirmation popup (confirmation type "Popup")
+ */
+const HTFormPopup = {
+    _popup: null,
+    _lastFocus: null,
+    _onKeydown: null,
+
+    /**
+     * Open the popup with a confirmation message
+     * @param {string} message - Confirmation message HTML (admin-authored)
+     */
+    open(message) {
+        this.close(true);
+        this._lastFocus = document.activeElement;
+
+        const popup = document.createElement('div');
+        popup.className = 'ht-form-popup';
+        popup.innerHTML = `
+            <div class="ht-form-popup-overlay"></div>
+            <div class="ht-form-popup-content" role="dialog" aria-modal="true" aria-label="${__('Form submitted', 'ht-contactform')}" tabindex="-1">
+                <button type="button" class="ht-form-popup-close" aria-label="${__('Close', 'ht-contactform')}">&times;</button>
+                <div class="ht-form-popup-icon" aria-hidden="true">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
+                </div>
+                <div class="ht-form-popup-body"></div>
+            </div>`;
+        popup.querySelector('.ht-form-popup-body').innerHTML = message;
+
+        popup.querySelector('.ht-form-popup-close').addEventListener('click', () => this.close());
+        popup.querySelector('.ht-form-popup-overlay').addEventListener('click', () => this.close());
+
+        // Esc closes; Tab stays inside the popup
+        this._onKeydown = (e) => {
+            if (e.key === 'Escape') {
+                this.close();
+            } else if (e.key === 'Tab') {
+                const focusable = popup.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+                if (!focusable.length) return;
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        };
+        document.addEventListener('keydown', this._onKeydown);
+
+        // Appended to <body> so theme containers and sticky headers can't clip it
+        document.body.appendChild(popup);
+        document.body.style.overflow = 'hidden';
+        this._popup = popup;
+
+        requestAnimationFrame(() => {
+            popup.classList.add('ht-form-popup-open');
+            popup.querySelector('.ht-form-popup-close').focus();
+        });
+    },
+
+    /**
+     * Close the popup and restore focus
+     * @param {boolean} immediate - Remove without the close animation
+     */
+    close(immediate = false) {
+        const popup = this._popup;
+        if (!popup) return;
+
+        this._popup = null;
+        document.removeEventListener('keydown', this._onKeydown);
+        document.body.style.overflow = '';
+        popup.classList.remove('ht-form-popup-open');
+
+        if (immediate) {
+            popup.remove();
+        } else {
+            setTimeout(() => popup.remove(), 200);
+        }
+
+        if (this._lastFocus && typeof this._lastFocus.focus === 'function') {
+            this._lastFocus.focus();
+        }
+    },
+
+    /**
+     * Open popups rendered by the server after a non-AJAX submission
+     */
+    openFromServer() {
+        const template = document.querySelector('template.ht-form-popup-message');
+        if (!template) return;
+
+        HTFormUtils.removeUrlParams(['form_success']);
+        this.open(template.innerHTML);
+        template.remove();
+    }
+};
+
 const HTFormMessageHandler = {
     /**
      * Show success message
@@ -1178,6 +1278,72 @@ const HTFormHcaptchaHandler = {
 };
 
 /**
+ * Cloudflare Turnstile handling module
+ */
+const HTFormTurnstileHandler = {
+    /**
+     * Handle Turnstile verification
+     * @param {HTMLFormElement} form - Form element
+     * @returns {Promise<string|null>} Turnstile token or null
+     */
+    handle(form) {
+        return new Promise((resolve, reject) => {
+            const turnstileField = form.querySelector('input[name="cf-turnstile-response"]');
+            if (!turnstileField) {
+                resolve(null);
+                return;
+            }
+
+            const widget = form.querySelector('.cf-turnstile');
+            if (typeof turnstile === 'undefined' || !widget) {
+                reject({ message: __('Cloudflare Turnstile is not properly configured', 'ht-contactform') });
+                return;
+            }
+
+            // Read the token from this form's widget (its injected input), so
+            // multiple forms on one page don't share a token.
+            const token = widget.querySelector('input[name="cf-turnstile-response"]')?.value || '';
+            if (token) {
+                turnstileField.value = token;
+                resolve(token);
+            } else {
+                reject({ message: __('Please complete the Cloudflare Turnstile verification', 'ht-contactform') });
+            }
+        });
+    },
+
+    /**
+     * Show Turnstile error
+     * @param {HTMLFormElement} form - Form element
+     * @param {Object} error - Error object
+     */
+    showError(form, error) {
+        // Reset the widget so the user gets a fresh token
+        const widget = form.querySelector('.cf-turnstile');
+        if (typeof turnstile !== 'undefined' && widget) {
+            try {
+                turnstile.reset(widget);
+            } catch (e) {
+                console.warn('Could not reset Cloudflare Turnstile:', e);
+            }
+        }
+
+        const fieldContainer = form.querySelector('.ht-form-elem-turnstile-field');
+        if (fieldContainer) {
+            const errorElement = fieldContainer.querySelector('.ht-form-elem-error');
+            if (errorElement) {
+                errorElement.textContent = error?.message || __('Cloudflare Turnstile verification failed', 'ht-contactform');
+                errorElement.style.display = 'block';
+                HTFormUtils.scrollToElement(fieldContainer, { behavior: 'smooth', block: 'start' });
+                return;
+            }
+        }
+
+        alert(error?.message || __('Cloudflare Turnstile verification failed. Please try again.', 'ht-contactform'));
+    }
+};
+
+/**
  * Unified captcha handler - delegates to appropriate handler
  */
 const HTFormCaptchaHandler = {
@@ -1186,6 +1352,11 @@ const HTFormCaptchaHandler = {
         const hcaptchaField = form.querySelector('input[name="h-captcha-response"]');
         if (hcaptchaField) {
             return HTFormHcaptchaHandler.handle(form);
+        }
+
+        // Check for Cloudflare Turnstile field
+        if (form.querySelector('input[name="cf-turnstile-response"]')) {
+            return HTFormTurnstileHandler.handle(form);
         }
 
         // Check for reCAPTCHA field
@@ -1203,6 +1374,10 @@ const HTFormCaptchaHandler = {
         const hcaptchaField = form.querySelector('input[name="h-captcha-response"]');
         if (hcaptchaField) {
             return HTFormHcaptchaHandler.showError(form, error);
+        }
+
+        if (form.querySelector('input[name="cf-turnstile-response"]')) {
+            return HTFormTurnstileHandler.showError(form, error);
         }
 
         const recaptchaField = form.querySelector('input[name="g-recaptcha-response"]');
@@ -1313,6 +1488,9 @@ const HTFormAjaxSubmitter = {
         switch (confirmation.type) {
             case 'message':
                 HTFormMessageHandler.showSuccess(form, confirmation.message);
+                break;
+            case 'popup':
+                HTFormPopup.open(confirmation.message);
                 break;
             case 'redirect':
             case 'page':
@@ -2823,6 +3001,7 @@ const HTForm = {
             HTFormMessageHandler.autoHideMessages(form);
         });
 
+        HTFormPopup.openFromServer();
         this.scrollToSubmissionMessage();
     },
 

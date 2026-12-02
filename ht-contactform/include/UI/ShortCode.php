@@ -342,6 +342,9 @@ class ShortCode {
         if($field_type === 'hcaptcha') {
             $this->assets[] = 'hcaptcha';
         }
+        if($field_type === 'turnstile') {
+            $this->assets[] = 'turnstile';
+        }
         if($field_type === 'richtext') {
             $this->assets[] = 'quill';
         }
@@ -528,6 +531,7 @@ class ShortCode {
         // Remove captcha responses from the submission data
         unset($form_data['g-recaptcha-response']);
         unset($form_data['h-captcha-response']);
+        unset($form_data['cf-turnstile-response']);
         $captcha_field = Helper::get_form_captcha_field($form['fields']);
         if (!empty($captcha_field)) {
             unset($form_data[$captcha_field['name']]);
@@ -559,25 +563,39 @@ class ShortCode {
             'updated_at'  => current_time('mysql')
         ];
         
-        // Initialize Mailer class for handling the submission
-        if (!empty($settings->notification['settings']['enable_notification'])) {
-            $mailer = Mailer::get_instance($form, $form_data, $meta);
-            $send = $mailer->send();
-            if (is_wp_error($send)) {
-                // Redirect back with error
-                wp_redirect($this->add_url_param(wp_get_referer(), 'form_error', $send->get_error_code()));
-                exit;
-            }
-        }
+        // Save first, then email, then the integrations hook. A failed save or
+        // email no longer skips the later steps, so no lead is lost; the first
+        // error is still reported to the user afterwards.
+        $entry_id = 0;
+        $error_code = '';
 
         // Store submission in database
         if (!empty($settings->general['settings']['store_submissions'])) {
             $form_data['form_id'] = $form_id;
             $result = $this->entries->create($form_data, $meta);
             if (is_wp_error($result)) {
-                wp_redirect($this->add_url_param(wp_get_referer(), 'form_error', 'database_error'));
-                exit;
+                $error_code = 'submission_failed';
+            } else {
+                $entry_id = $result;
             }
+        }
+
+        // Initialize Mailer class for handling the submission
+        if (!empty($settings->notification['settings']['enable_notification'])) {
+            $mailer = Mailer::get_instance($form, $form_data, $meta);
+            $send = $mailer->send();
+            if (is_wp_error($send) && !$error_code) {
+                $error_code = $send->get_error_code();
+            }
+        }
+
+        // Run action hook for third-party integrations. $entry_id is 0 when
+        // the entry was not stored (storage disabled or the insert failed).
+        do_action('ht_form/after_submission', $form, $form_data, $meta, $entry_id);
+
+        if ($error_code) {
+            wp_redirect($this->add_url_param(wp_get_referer(), 'form_error', $error_code));
+            exit;
         }
 
         // Form Confirmation
@@ -604,9 +622,6 @@ class ShortCode {
             // Default to message on same page
             $redirect_url = $this->add_url_param(wp_get_referer(), 'form_success', $form_id);
         }
-        
-        // Run action hook for third-party integrations
-        do_action('ht_form/after_submission', $form, $form_data, $meta);
 
         // Redirect to success URL
         wp_redirect($redirect_url);
@@ -628,6 +643,12 @@ class ShortCode {
             $confirmation_message = __('Thanks for contacting us! We will be in touch with you shortly.', 'ht-contactform');
         }
             
+        // Popup: hand the message to form.js, which opens it in a modal on load
+        if (($settings->confirmation['settings']['confirmation_type'] ?? '') === 'popup') {
+            echo '<template class="ht-form-popup-message">' . wp_kses_post($confirmation_message) . '</template>';
+            return;
+        }
+
         echo '<div class="ht-form-message"><div class="ht-form-success">' . wp_kses_post($confirmation_message) . '</div></div>';
             // Continue to display the form below the message
     }
@@ -665,9 +686,6 @@ class ShortCode {
             case 'honeypot_filled':
                 $error_message = __('Spam detected. Please try again.', 'ht-contactform');
                 break;
-            case 'database_error':
-                $error_message = __('An error occurred while storing your submission.', 'ht-contactform');
-                break;
             case 'recaptcha_required':
                 $error_message = __('Please complete the reCAPTCHA challenge.', 'ht-contactform');
                 break;
@@ -685,6 +703,15 @@ class ShortCode {
                 break;
             case 'hcaptcha_failed':
                 $error_message = __('hCaptcha verification failed. Please try again.', 'ht-contactform');
+                break;
+            case 'turnstile_required':
+                $error_message = __('Please complete the Cloudflare Turnstile challenge.', 'ht-contactform');
+                break;
+            case 'turnstile_connection_failed':
+                $error_message = __('Failed to connect to Cloudflare Turnstile server.', 'ht-contactform');
+                break;
+            case 'turnstile_failed':
+                $error_message = __('Cloudflare Turnstile verification failed. Please try again.', 'ht-contactform');
                 break;
             case 'ip_restricted':
                 $error_message = $settings->form_restriction['settings']['restrict_ip_message'] ?? __('Your IP address is restricted. Please try again.', 'ht-contactform');
@@ -740,6 +767,7 @@ class ShortCode {
                 'recaptcha_active_version' => $this->global_settings['captcha']['recaptcha_active_version'] ?? '',
                 'recaptcha_site_key' => $this->get_active_recaptcha_site_key(),
                 'hcaptcha_site_key' => $this->global_settings['captcha']['hcaptcha_site_key'] ?? '',
+                'turnstile_site_key' => $this->global_settings['captcha']['turnstile_site_key'] ?? '',
             ],
             'i18n' => $this->global_settings['validation_messages'] ?? [
                 "character_limit" => __("You have exceeded the number of allowed characters.", 'ht-contactform'),

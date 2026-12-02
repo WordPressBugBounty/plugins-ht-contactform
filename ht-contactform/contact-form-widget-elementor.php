@@ -5,7 +5,7 @@
  * Plugin URI:  https://theplugindemo.com/ht-contactform/
  * Author:      HT Plugins
  * Author URI:  https://profiles.wordpress.org/htplugins/#content-plugins
- * Version:     2.10.5
+ * Version:     2.11.0
  * License:     GPL2
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: ht-contactform
@@ -21,7 +21,7 @@ if( ! defined( 'ABSPATH' ) ) exit(); // Exit if accessed directly
 
 if ( ! function_exists('is_plugin_active')) { include_once( ABSPATH . 'wp-admin/includes/plugin.php' ); }
 
-define( 'HTCONTACTFORM_VERSION', '2.10.5' );
+define( 'HTCONTACTFORM_VERSION', '2.11.0' );
 define( 'HTCONTACTFORM_PL_ROOT', __FILE__ );
 define( 'HTCONTACTFORM_PL_URL', plugins_url( '/', HTCONTACTFORM_PL_ROOT ) );
 define( 'HTCONTACTFORM_PL_PATH', plugin_dir_path( HTCONTACTFORM_PL_ROOT ) );
@@ -227,6 +227,14 @@ class HT_FORM_BUILDER {
             'https://js.hcaptcha.com/1/api.js',
             [],
             defined('WP_DEBUG') && WP_DEBUG ? time() : HTCONTACTFORM_VERSION,
+            true
+        );
+        // Cloudflare Turnstile script (no ver arg: Cloudflare requires the exact URL, unversioned)
+        wp_register_script(
+            'ht-turnstile',
+            'https://challenges.cloudflare.com/turnstile/v0/api.js',
+            [],
+            null,
             true
         );
         wp_register_style('ht-filepond', 'https://unpkg.com/filepond/dist/filepond.css');

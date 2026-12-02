@@ -297,7 +297,8 @@ class Entries {
             'form_id'     => absint($data['form_id']),
             'form_data'   => wp_json_encode($data),
             'status'      => 'unread',
-            'source_url'  => site_url(sanitize_url($data['_wp_http_referer'])),
+            // Drop query params (fbclid, utm_*, ...) and cap to the varchar(255) column; an overlong value makes $wpdb->insert fail.
+            'source_url'  => substr(site_url(sanitize_url(strtok($data['_wp_http_referer'] ?? '', '?#'))), 0, 255),
             'user_id'     => $meta['user_id'],
             'ip_address'  => $meta['ip_address'],
             'browser'     => $meta['browser'],

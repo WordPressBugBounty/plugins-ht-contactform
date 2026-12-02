@@ -3,7 +3,7 @@ Contributors: htplugins, hasthemes, zenaulislam, aslamhasib, yeasinrony
 Tags: contact form, form builder, forms, custom form, drag and drop
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 2.10.5
+Stable tag: 2.11.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,18 @@ Only enable this if your site is genuinely behind a trusted proxy, since these h
 10. Global Settings - Configure everything from one dashboard
 
 == Changelog ==
+
+= Version: 2.11.0 - Date: 01-Dec-2026 =
+* New: Cloudflare Turnstile captcha. Add the Cloudflare Turnstile field to a form and enter your keys under Global Settings > Captcha.
+* New: Popup confirmation type. Show the confirmation message in a popup after the form is submitted, for both AJAX and non-AJAX forms.
+* Improved: Each captcha provider (reCAPTCHA, hCaptcha, Turnstile) now has its own settings card, with links to where you get your keys.
+* Improved: The Global Settings header and Save button stay visible while scrolling, and the sidebar highlights the section you are viewing.
+* Improved: The Confirmation Page select is searchable, and redirect options are now labelled "Custom URL" and "Redirect URL".
+* Improved: Captcha tokens are no longer shown as a column in the entries table.
+* Fixed: Submissions failed to save with an error when the page URL was very long, e.g. links from Facebook or ads with tracking parameters.
+* Fixed: Webhooks and integrations did not run when an entry failed to save, or when the confirmation redirect was set to open in a new tab.
+* Fixed: A failed entry save on AJAX forms was shown to visitors as a successful submission.
+* Improved: Entries are now saved before notification emails are sent, and the `ht_form/after_submission` hook receives the entry ID.
 
 = Version: 2.10.5 - Date: 08-Nov-2026 =
 * Fixed: Empty or unsubmitted fields were sent as raw smart tags (e.g. {input.phone}) in webhooks and email notifications. They are now sent as empty values.

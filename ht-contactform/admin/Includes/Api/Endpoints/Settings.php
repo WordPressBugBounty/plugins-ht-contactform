@@ -269,6 +269,8 @@ class Settings {
             $url = 'https://www.google.com/recaptcha/api/siteverify';
         } elseif ($type === 'hcaptcha') {
             $url = 'https://hcaptcha.com/siteverify';
+        } elseif ($type === 'turnstile') {
+            $url = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
         } else {
             return new WP_Error(
                 'invalid_type',

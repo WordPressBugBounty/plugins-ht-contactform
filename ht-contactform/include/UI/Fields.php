@@ -1736,6 +1736,30 @@ class Fields {
     }
 
     /**
+     * Render Cloudflare Turnstile field
+     *
+     * @param string $field_id Field ID
+     * @param array $settings Field settings
+     * @return string
+     */
+    public function field_turnstile($field_id, $settings) {
+        $site_key = $this->global_settings['captcha']['turnstile_site_key'] ?? '';
+
+        if (empty($site_key)) {
+            return '<div class="ht-form-turnstile-error">' . esc_html__('Cloudflare Turnstile site key is not configured.', 'ht-contactform') . '</div>';
+        }
+
+        // Turnstile injects its own hidden cf-turnstile-response input inside the
+        // widget; this one comes first, so the widget's value wins on submit.
+        return sprintf(
+            '<input type="hidden" name="%1$s" id="%2$s" value="" required="1"/><div class="cf-turnstile" data-sitekey="%3$s"></div>',
+            esc_attr(!empty($settings['name_attribute']) ? $settings['name_attribute'] : 'cf-turnstile-response'),
+            esc_attr($field_id),
+            esc_attr($site_key)
+        );
+    }
+
+    /**
      * Render repeater field
      *
      * @param string $field_id Field ID

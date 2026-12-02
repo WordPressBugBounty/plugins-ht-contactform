@@ -203,6 +203,7 @@ class Submission {
             // Remove captcha responses from the submission data
             unset($form_data['g-recaptcha-response']);
             unset($form_data['h-captcha-response']);
+            unset($form_data['cf-turnstile-response']);
             $captcha_field = Helper::get_form_captcha_field($form['fields']);
             if (!empty($captcha_field)) {
                 unset($form_data[$captcha_field['name']]);
@@ -245,7 +246,15 @@ class Submission {
             $form_data = $this->handle_files_upload($form_data, $form);
             
             // Process form actions (email, storage, etc.)
-            $this->process_form_actions($form_data, $form);
+            $actions_result = $this->process_form_actions($form_data, $form);
+            if (is_wp_error($actions_result)) {
+                // Generic message: don't tell visitors about storage internals; the real cause is in the error log.
+                return new WP_Error(
+                    'submission_failed',
+                    __('An error occurred while processing your submission. Please try again.', 'ht-contactform'),
+                    ['status' => 500]
+                );
+            }
 
             $form_confirmation = (object) $form['settings']->confirmation['settings'];
             $confirmation = [
@@ -1079,6 +1088,7 @@ class Submission {
      * 
      * @param array $form_data Submitted form data
      * @param array $form Form configuration
+     * @return int|WP_Error New entry ID, 0 when not stored, or the storage error
      */
     public function process_form_actions($form_data, $form) {
         $settings = $form['settings'] ?? [];
@@ -1092,22 +1102,30 @@ class Submission {
             'updated_at'  => current_time('mysql')
         ];
         
+        // Save first, then email, then the integrations hook. A failed save no
+        // longer skips the email or integrations; it is returned afterwards.
+        $entry_id = 0;
+        $result = null;
+
+        // Store submission in database if enabled
+        if (!empty($settings->general['settings']['store_submissions'])) {
+            $result = $this->store_submission($form_data, $meta);
+            if (!is_wp_error($result)) {
+                $entry_id = $result;
+            }
+        }
+
         // Send email notification if enabled
         if (!empty($settings->notification['settings']['enable_notification'])) {
             $mailer = Mailer::get_instance($form, $form_data, $meta);
             $mailer->send();
         }
-        
-        // Store submission in database if enabled
-        if (!empty($settings->general['settings']['store_submissions'])) {
-            $result = $this->store_submission($form_data, $meta);
-            if (is_wp_error($result)) {
-                return $result;
-            }
-        }
-        
-        // Run action hook for third-party integrations
-        do_action('ht_form/after_submission', $form, $form_data, $meta);
+
+        // Run action hook for third-party integrations. $entry_id is 0 when
+        // the entry was not stored (storage disabled or the insert failed).
+        do_action('ht_form/after_submission', $form, $form_data, $meta, $entry_id);
+
+        return is_wp_error($result) ? $result : $entry_id;
     }
 
     /**

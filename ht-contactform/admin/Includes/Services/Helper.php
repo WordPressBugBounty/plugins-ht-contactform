@@ -1046,4 +1046,30 @@ class Helper {
         return wp_kses_post($value);
     }
 
+    /**
+     * Encode square brackets in already-rendered HTML so a later do_shortcode()
+     * pass (e.g. the_content priority 11 after do_blocks at 9) cannot execute
+     * shortcodes reflected from visitor input. Browsers decode the entities, so
+     * attribute values and textarea content are unchanged for the user.
+     *
+     * <script> blocks are left as-is: entities are not decoded there and would
+     * break inline JSON/JS. Their content is plugin/admin generated.
+     *
+     * @param string $html Rendered HTML.
+     * @return string
+     */
+    public static function escape_shortcode_brackets($html) {
+        $parts = preg_split('#(<script\b.*?</script>)#is', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if (false === $parts) {
+            // Regex failed (e.g. backtrack limit): fail safe, escape everything.
+            return str_replace(['[', ']'], ['&#91;', '&#93;'], (string) $html);
+        }
+        foreach ($parts as $i => $part) {
+            if (0 === $i % 2) {
+                $parts[$i] = str_replace(['[', ']'], ['&#91;', '&#93;'], $part);
+            }
+        }
+        return implode('', $parts);
+    }
+
 }

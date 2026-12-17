@@ -151,10 +151,15 @@ class Contactform_Block
 	public function render_content($attr){
 
 		if(isset($attr['formId']) && !empty($attr['formId'])){
+			// Attributes are printed raw into <style>: keep only chars valid in
+			// numbers, units, colours and border styles (no ; { } < > quotes).
+			$attr = map_deep( $attr, function ( $value ) {
+				return is_string( $value ) ? preg_replace( '/[^a-zA-Z0-9#.,%()\s-]/', '', $value ) : $value;
+			} );
 			$block_uniqueid = '#ht-block-'.esc_attr($attr['blockUniqId']);
 			ob_start();
 				echo '<div id="ht-block-'.esc_attr($attr['blockUniqId']).'">';
-					echo do_shortcode( '[contact-form-7 id="'.esc_attr($attr['formId']).'"]' );
+					echo \HTContactFormAdmin\Includes\Services\Helper::escape_shortcode_brackets( do_shortcode( '[contact-form-7 id="'.esc_attr($attr['formId']).'"]' ) );
 				echo "</div>";
 				?> 
 					<style type="text/css">

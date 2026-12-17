@@ -701,7 +701,7 @@ class HTContactForm_Elementor_Widget extends Widget_Base {
             <div <?php echo $this->get_render_attribute_string('htwpform_attr'); ?> >
                 <?php
                     if( !empty( $settings['contact_form_id'] ) ){
-                        echo do_shortcode( $shortcode ); 
+                        echo \HTContactFormAdmin\Includes\Services\Helper::escape_shortcode_brackets( do_shortcode( $shortcode ) );
                     }else{
                         echo '<div class="form_no_select">' .__('Please Select contact form.','ht-contactform'). '</div>';
                     }

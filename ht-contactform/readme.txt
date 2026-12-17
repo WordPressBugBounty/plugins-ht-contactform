@@ -3,7 +3,7 @@ Contributors: htplugins, hasthemes, zenaulislam, aslamhasib, yeasinrony
 Tags: contact form, form builder, forms, custom form, drag and drop
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 2.11.0
+Stable tag: 2.11.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,10 @@ Only enable this if your site is genuinely behind a trusted proxy, since these h
 10. Global Settings - Configure everything from one dashboard
 
 == Changelog ==
+
+= Version: 2.11.1 - Date: 17-Dec-2026 =
+* Security: Fixed shortcode injection in Contact Form 7 forms displayed with the block or Elementor widget. Visitor-submitted text re-displayed after a failed submission is no longer run as a shortcode.
+* Security: Hardened the block's style settings output.
 
 = Version: 2.11.0 - Date: 01-Dec-2026 =
 * New: Cloudflare Turnstile captcha. Add the Cloudflare Turnstile field to a form and enter your keys under Global Settings > Captcha.

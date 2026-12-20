@@ -1,6 +1,8 @@
 <?php
 namespace HTContactForm\Services;
 
+use HTContactFormAdmin\Includes\Services\Helper;
+
 /**
  * FileManager class
  * 
@@ -27,6 +29,40 @@ class FileManager {
     private $config = [
         'cleanup_age' => 86400, // 24 hours
     ];
+
+    /**
+     * Extensions behind each "Allow File Types" option of the File Upload field
+     *
+     * @var array
+     */
+    private $type_extensions = [
+        'image' => ['jpg', 'jpeg', 'jpe', 'png', 'gif'],
+        'audio' => ['mp3', 'wav', 'ogg', 'oga', 'wma', 'mka', 'm4a', 'ra', 'mid', 'midi'],
+        'video' => ['avi', 'divx', 'flv', 'mov', 'ogv', 'mkv', 'mp4', 'm4v', 'mpg', 'mpeg', 'mpe'],
+        'pdf'   => ['pdf'],
+        'doc'   => ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt'],
+        'zip'   => ['zip', 'rar', '7z', 'gz'],
+        'exe'   => ['exe'],
+        'csv'   => ['csv'],
+    ];
+
+    /**
+     * Detected MIME types that are valid for an extension but that
+     * wp_check_filetype_and_ext() refuses, as it knows one name per format
+     *
+     * @var array
+     */
+    private $mime_aliases = [
+        'rar' => ['application/x-rar', 'application/vnd.rar', 'application/x-rar-compressed'],
+        'gz'  => ['application/gzip'],
+        'ogg' => ['application/ogg'],
+        'oga' => ['application/ogg'],
+        'ogv' => ['application/ogg'],
+        'wma' => ['video/x-ms-asf'],
+        'mka' => ['video/x-matroska'],
+        'txt' => ['text/'],
+        'csv' => ['text/', 'application/csv'],
+    ];
     
     /**
      * Get instance of this class
@@ -48,8 +84,9 @@ class FileManager {
         $upload_dir = wp_upload_dir();
         $this->dir = $upload_dir['basedir'] . '/ht_form';
         
-        // Schedule cleanup for temporary files
-        add_action('init', [$this, 'schedule_cleanup']);
+        // Schedule cleanup for temporary files. Called directly: this class loads
+        // during 'init', where a newly added 'init' callback would never run.
+        $this->schedule_cleanup();
         add_action('ht_form_temp_files_cleanup', [$this, 'cleanup_temp_files']);
 
         // Create directories on initialization
@@ -59,10 +96,11 @@ class FileManager {
     /**
      * Temporary file upload handler
      * 
-     * @param array $file The $_FILES array item
+     * @param array $file  The $_FILES array item
+     * @param array $field Upload field config the file is meant for
      * @return void
      */
-    public function temp_file_upload($file) {
+    public function temp_file_upload($file, $field) {
         $destination = "{$this->dir}/temp";
         $this->maybe_create_directories($destination);
         
@@ -75,12 +113,17 @@ class FileManager {
         
         // Process the file
         $filename = $this->process_filename($file['name']);
-        $file_path = "{$destination}/$filename";
+        $file_path = $this->get_temp_path($filename);
 
-        // File type validation check
-        $validate = wp_check_filetype( $filename );
-        if ($validate['type'] === false) {
-            wp_send_json_error('Invalid file type.');
+        // Enforce the field's own type and size limits
+        $error = $this->validate_for_field($file['tmp_name'], $filename, $field);
+        if ($error) {
+            wp_send_json_error($error);
+            return;
+        }
+
+        if ($this->is_rate_limited()) {
+            wp_send_json_error(__('Too many uploads. Please try again later.', 'ht-contactform'));
             return;
         }
         
@@ -110,11 +153,108 @@ class FileManager {
      * @return bool Return `true` if file deleted successfully else `false`
      */
     public function temp_file_delete($file_id) {
-        $file = "{$this->dir}/temp/$file_id";
+        $file = $this->get_temp_path($file_id);
         if (file_exists($file) && is_writable($file)) {
             @unlink($file);
             return true;
         }
+        return false;
+    }
+
+    /**
+     * Get the on-disk path of a temporary file
+     *
+     * The stored name is a keyed hash, so a visitor who knows the file ID
+     * cannot work out a public URL for it.
+     *
+     * @param string $file_id File ID returned by the upload handler
+     * @return string Full path
+     */
+    public function get_temp_path($file_id) {
+        return "{$this->dir}/temp/" . hash_hmac('sha256', $file_id, wp_salt('nonce')) . '.tmp';
+    }
+
+    /**
+     * Check a file against the type and size limits of an upload field
+     *
+     * @param string $path      Path of the file on disk
+     * @param string $file_name File name with extension
+     * @param array  $field     Upload field config
+     * @return string Error message, or empty string if the file is allowed
+     */
+    public function validate_for_field($path, $file_name, $field) {
+        $settings = $field['settings'] ?? [];
+
+        // 10MB fallback matches form.js.
+        $max_size = (absint($settings['max_file_size'] ?? 0) ?: 10) * MB_IN_BYTES;
+        if (filesize($path) > $max_size) {
+            return !empty($settings['max_file_size_message'])
+                ? $settings['max_file_size_message']
+                : __('File is too large.', 'ht-contactform');
+        }
+
+        // Checks the content as well as the extension.
+        $check = wp_check_filetype_and_ext($path, $file_name);
+        if (empty($check['type']) && function_exists('mime_content_type')) {
+            $by_name = wp_check_filetype($file_name);
+            $real_mime = (string) mime_content_type($path);
+            foreach ($this->mime_aliases[strtolower((string) $by_name['ext'])] ?? [] as $alias) {
+                if (strpos($real_mime, $alias) === 0) {
+                    $check = $by_name;
+                    break;
+                }
+            }
+        }
+        $allow_types = (array) ($settings['allow_types'] ?? []);
+        $allowed = !empty($check['ext']) && !empty($check['type']);
+
+        if ($allowed && !empty($allow_types)) {
+            if ($field['type'] === 'image_upload') {
+                $allowed = in_array($check['type'], $allow_types, true);
+            } else {
+                $extensions = array_merge([], ...array_values(array_intersect_key($this->type_extensions, array_flip($allow_types))));
+                $allowed = in_array(strtolower($check['ext']), $extensions, true);
+            }
+        }
+
+        if (!$allowed) {
+            return !empty($settings['allow_types_message'])
+                ? $settings['allow_types_message']
+                : __('Invalid file type.', 'ht-contactform');
+        }
+
+        return '';
+    }
+
+    /**
+     * Count this upload and tell whether the visitor is over the hourly limit
+     *
+     * shortcut: the counter is not atomic, so parallel requests can slip a few
+     * uploads past it; move to an atomic store if exact limits are needed.
+     *
+     * @return bool
+     */
+    private function is_rate_limited() {
+        /**
+         * Filters how many files one IP address may upload per hour. 0 disables the limit.
+         *
+         * @param int $limit Uploads per hour.
+         */
+        $limit = (int) apply_filters('ht_form_upload_rate_limit', 200);
+        if ($limit <= 0) {
+            return false;
+        }
+
+        // Helper::get_ip() calls an external service for local addresses, so only use it when proxy headers are trusted.
+        $ip = apply_filters('htcf_trust_proxy_headers', false)
+            ? Helper::get_ip()
+            : sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? ''));
+        $key = 'ht_form_uploads_' . md5($ip . '|' . floor(time() / HOUR_IN_SECONDS));
+        $count = (int) get_transient($key);
+        if ($count >= $limit) {
+            return true;
+        }
+        set_transient($key, $count + 1, HOUR_IN_SECONDS);
         return false;
     }
 
@@ -236,7 +376,7 @@ class FileManager {
         $moved_files = [];
         foreach ($file_ids as $file_id) {
             $file_id = sanitize_file_name($file_id);
-            $temp_path = "{$this->dir}/temp/{$file_id}";
+            $temp_path = $this->get_temp_path($file_id);
             $draft_path = "{$draft_dir}/{$file_id}";
 
             if (file_exists($temp_path) && is_file($temp_path)) {

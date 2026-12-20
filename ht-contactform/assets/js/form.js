@@ -1809,18 +1809,24 @@ const HTFormFieldComponents = {
             fileValidateTypeLabelExpectedTypes: 'Expects {allTypes}',
             acceptedFileTypes: input.accept ? input.accept.split(',') : null,
             fileSizeBase: 1024,
-            server: this._getFilePondServerConfig(),
+            server: this._getFilePondServerConfig(input),
             labelIdle: this._getFilePondLabel(maxFileCount, maxFileSize),
             credits: false
         };
     },
 
-    _getFilePondServerConfig() {
+    _getFilePondServerConfig(input) {
+        // Read now: FilePond replaces the input. The server uses these to look up the field's limits.
+        const formId = input.closest('form')?.querySelector('[name="ht_form_id"]')?.value || '';
+        const uploadFieldName = input.name.replace(/\[\]$/, '');
+
         return {
             process: (fieldName, file, metadata, load, error, progress, abort) => {
                 const formData = new FormData();
                 formData.append('action', 'ht_form_temp_file_upload');
                 formData.append('_wpnonce', ht_form.nonce);
+                formData.append('form_id', formId);
+                formData.append('field_name', uploadFieldName);
                 formData.append('ht_form_file', file);
 
                 const source = axios.CancelToken.source();

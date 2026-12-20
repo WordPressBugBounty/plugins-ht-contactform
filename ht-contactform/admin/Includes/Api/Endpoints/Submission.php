@@ -7,6 +7,7 @@ use HTContactFormAdmin\Includes\Models\Entries;
 use HTContactFormAdmin\Includes\Services\Helper;
 use HTContactFormAdmin\Includes\Services\Mailer;
 use HTContactFormAdmin\Includes\Services\Webhook;
+use HTContactForm\Services\FileManager;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
@@ -814,6 +815,15 @@ class Submission {
             $field_name = $field['settings']['name_attribute'] ?? '';
             $field_label = $field['settings']['label'] ?? $field_name;
             $is_required = !empty($field['settings']['required']);
+
+            // Upload limits apply whether or not the field is required
+            if (in_array($field['type'], ['file_upload', 'image_upload'], true) && !empty($form_data[$field_name])) {
+                $file_error = $this->validate_files($form_data[$field_name], $field, $form_data['ht_form_draft_key'] ?? null);
+                if ($file_error) {
+                    $errors[$field_name] = $file_error;
+                    continue;
+                }
+            }
             
             // Skip if field is not required
             if (!$is_required) {
@@ -941,6 +951,42 @@ class Submission {
     }
 
     /**
+     * Check submitted files against the limits of their upload field
+     *
+     * The upload handler checks each file too, but a file ID can be submitted
+     * to a different field than the one it was uploaded for.
+     *
+     * @param array|string $files     Submitted file values
+     * @param array        $field     Upload field config
+     * @param string|null  $draft_key Draft key for resumed forms
+     * @return string Error message, or empty string if all files are allowed
+     */
+    private function validate_files($files, $field, $draft_key) {
+        $files = array_filter((array) $files);
+        $settings = $field['settings'];
+
+        $max_files = absint($settings['max_files'] ?? 0);
+        if ($max_files && count($files) > $max_files) {
+            return !empty($settings['max_files_message'])
+                ? $settings['max_files_message']
+                : __('Too many files.', 'ht-contactform');
+        }
+
+        $upload_dir = wp_upload_dir();
+        foreach ($files as $file_value) {
+            $file_name = sanitize_file_name($this->extract_filename($file_value));
+            $source_path = $this->find_file_source($file_name, $draft_key, $upload_dir);
+            if ($source_path) {
+                $error = FileManager::get_instance()->validate_for_field($source_path, $file_name, $field);
+                if ($error) {
+                    return $error;
+                }
+            }
+        }
+        return '';
+    }
+
+    /**
      * Handle file uploads
      *
      * @param array $form_data Form data
@@ -1006,7 +1052,7 @@ class Submission {
      */
     private function find_file_source($file_name, $draft_key, $upload_dir) {
         // First check temp folder (new uploads)
-        $temp_path = $upload_dir['basedir'] . '/ht_form/temp/' . $file_name;
+        $temp_path = FileManager::get_instance()->get_temp_path($file_name);
         if (file_exists($temp_path)) {
             return $temp_path;
         }
@@ -1078,8 +1124,7 @@ class Submission {
      * @deprecated Use upload_file_from_path instead
      */
     public function upload_file($file_name, $destination) {
-        $upload_dir = wp_upload_dir();
-        $temp_file = $upload_dir['basedir'] . '/ht_form/temp/' . $file_name;
+        $temp_file = FileManager::get_instance()->get_temp_path($file_name);
         return $this->upload_file_from_path($temp_file, $file_name, $destination);
     }
 

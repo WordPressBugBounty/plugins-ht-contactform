@@ -145,7 +145,7 @@ class Fields {
         $allow_conditional_match = null;
         $conditional_logic = null;
         if(!empty($settings['enable_condition']) && $allow_condition) {
-            $conditional_match = $settings['conditional_match'];
+            $conditional_match = !empty($settings['conditional_match']) ? $settings['conditional_match'] : 'all';
             $conditional_logic = json_encode($settings['conditional_logic']);
         }
         return sprintf(
@@ -163,8 +163,8 @@ class Fields {
             </div>',
             esc_attr($field_id),
             implode(' ', array_filter($classes)),
-            !empty($settings['enable_condition']) && $allow_condition ? "data-condition-match=" . esc_attr($conditional_match) : '',
-            !empty($settings['enable_condition']) && $allow_condition ? "data-condition-logic=" . esc_attr($conditional_logic) : '',
+            !empty($settings['enable_condition']) && $allow_condition ? 'data-condition-match="' . esc_attr($conditional_match) . '"' : '',
+            !empty($settings['enable_condition']) && $allow_condition ? 'data-condition-logic="' . esc_attr($conditional_logic) . '"' : '',
             !empty($settings['label']) ? $this->field_label($field_id, $settings) : '',
             $help_message_pos === 'next_to_label' ? $this->field_message_tooltip($settings) : '',
             $error_message_placement === 'below_label'? '<span class="ht-form-elem-error"></span>' :'',
@@ -344,14 +344,14 @@ class Fields {
         $conditional_match = null;
         $conditional_logic = null;
         if(!empty($settings['enable_condition'])) {
-            $conditional_match = $settings['conditional_match'];
+            $conditional_match = !empty($settings['conditional_match']) ? $settings['conditional_match'] : 'all';
             $conditional_logic = json_encode($settings['conditional_logic']);
         }
 
         return sprintf('<div data-id="%1$s" class="ht-form-elem ht-form-elem-group ht-form-elem-name" %2$s %3$s>%4$s</div>',
             esc_attr($field_id),
-            !empty($settings['enable_condition']) ? "data-condition-match=" . esc_attr($conditional_match) : '',
-            !empty($settings['enable_condition']) ? "data-condition-logic=" . esc_attr($conditional_logic) : '',
+            !empty($settings['enable_condition']) ? 'data-condition-match="' . esc_attr($conditional_match) . '"' : '',
+            !empty($settings['enable_condition']) ? 'data-condition-logic="' . esc_attr($conditional_logic) . '"' : '',
             implode('', $names)
         );
     }   

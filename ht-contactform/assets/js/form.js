@@ -310,10 +310,13 @@ const HTFormValidator = {
     validateField(field, form) {
         const fieldContainer = field.closest('.ht-form-elem');
         if (!fieldContainer) return true;
-        
+
+        // Fields hidden by conditional logic are not validated
+        if (HTFormConditionalLogic.isHidden(field)) return true;
+
         const errorElement = fieldContainer.querySelector('.ht-form-elem-error');
         if (!errorElement) return true;
-        
+
         // Handle checkbox/radio groups
         if ((field.type === 'checkbox' || field.type === 'radio' || field.type === 'ratings') && field.hasAttribute('required')) {
             return this._validateCheckboxRadioGroup(field, form, fieldContainer, errorElement);
@@ -1547,10 +1550,13 @@ const HTFormConditionalLogic = {
                 const conditions = JSON.parse(logic);
                 let isValid = false;
                 
-                if (match === 'any') {
-                    isValid = conditions?.some(condition => this._evaluateCondition(condition, form));
-                } else if (match === 'all') {
-                    isValid = conditions?.every(condition => this._evaluateCondition(condition, form));
+                // No conditions: visible. Anything but 'any' matches all (same as the server)
+                if (!Array.isArray(conditions) || conditions.length === 0) {
+                    isValid = true;
+                } else if (match === 'any') {
+                    isValid = conditions.some(condition => this._evaluateCondition(condition, form));
+                } else {
+                    isValid = conditions.every(condition => this._evaluateCondition(condition, form));
                 }
                 
                 field.style.display = isValid ? 'block' : 'none';
@@ -1560,14 +1566,32 @@ const HTFormConditionalLogic = {
         });
     },
 
+    /**
+     * Whether an element sits inside a field hidden by conditional logic
+     * @param {HTMLElement} el - Element to check
+     * @returns {boolean}
+     */
+    isHidden(el) {
+        for (let c = el.closest('[data-condition-logic]'); c; c = c.parentElement?.closest('[data-condition-logic]')) {
+            if (c.style.display === 'none') return true;
+        }
+        return false;
+    },
+
     // Private methods
     _evaluateCondition(condition, form) {
         const { field, operator, value } = condition;
-        const fieldElement = form.querySelector(`[name="${field}"]`);
-        
+        const elements = form.querySelectorAll(`[name="${field}"], [name="${field}[]"]`);
+        const fieldElement = elements[0];
+
         if (!fieldElement) return false;
-        
-        const fieldValue = fieldElement.value;
+
+        // Radio/checkbox groups: use the checked option(s), not the first option's value
+        const fieldValue = (fieldElement.type === 'radio' || fieldElement.type === 'checkbox')
+            ? [...elements].filter(el => el.checked).map(el => el.value).join(', ')
+            : fieldElement.tagName === 'SELECT' && fieldElement.multiple
+                ? [...fieldElement.selectedOptions].map(o => o.value).join(', ')
+                : fieldElement.value;
         
         const operators = {
             'is': () => fieldValue === value,

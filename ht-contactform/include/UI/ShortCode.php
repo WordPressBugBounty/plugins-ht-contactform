@@ -538,13 +538,14 @@ class ShortCode {
         }
 
         $submission = SubmissionEndpoint::get_instance();
+        $raw_form_data = $form_data;
         $form_data = $submission->sanitize_data($form_id, $form_data, $form['fields']);
         if (empty($form_data)) {
             wp_redirect($this->add_url_param(wp_get_referer(), 'form_error', 'invalid_form_data'));
             exit;
         }
         // Basic validation
-        $errors = $submission->validate_data($form_data, $form);
+        $errors = $submission->validate_data($form_data, $form, $raw_form_data);
             
         if (!empty($errors)) {
             wp_redirect($this->add_url_param(wp_get_referer(), 'form_error', 'validation_failed'));

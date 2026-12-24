@@ -1052,6 +1052,11 @@ class Helper {
      * shortcodes reflected from visitor input. Browsers decode the entities, so
      * attribute values and textarea content are unchanged for the user.
      *
+     * Zero-padded entities (&#091; / &#093;) are used on purpose: core's
+     * unescape_invalid_shortcodes() turns the short forms &#91; / &#93; back
+     * into brackets at the end of every do_shortcode() call, so they would not
+     * survive an enclosing pass (e.g. Elementor's element cache).
+     *
      * <script> blocks are left as-is: entities are not decoded there and would
      * break inline JSON/JS. Their content is plugin/admin generated.
      *
@@ -1062,11 +1067,11 @@ class Helper {
         $parts = preg_split('#(<script\b.*?</script>)#is', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE);
         if (false === $parts) {
             // Regex failed (e.g. backtrack limit): fail safe, escape everything.
-            return str_replace(['[', ']'], ['&#91;', '&#93;'], (string) $html);
+            return str_replace(['[', ']'], ['&#091;', '&#093;'], (string) $html);
         }
         foreach ($parts as $i => $part) {
             if (0 === $i % 2) {
-                $parts[$i] = str_replace(['[', ']'], ['&#91;', '&#93;'], $part);
+                $parts[$i] = str_replace(['[', ']'], ['&#091;', '&#093;'], $part);
             }
         }
         return implode('', $parts);

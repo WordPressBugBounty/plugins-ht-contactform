@@ -3,7 +3,7 @@ Contributors: htplugins, hasthemes, zenaulislam, aslamhasib, yeasinrony
 Tags: contact form, form builder, forms, custom form, drag and drop
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 2.11.3
+Stable tag: 2.11.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,9 @@ Only enable this if your site is genuinely behind a trusted proxy, since these h
 10. Global Settings - Configure everything from one dashboard
 
 == Changelog ==
+
+= Version: 2.11.4 - Date: 24-Dec-2026 =
+* Security: Hardened the shortcode injection fix for Contact Form 7 forms displayed with the Elementor widget or block, so it also holds when Elementor's element cache is active.
 
 = Version: 2.11.3 - Date: 23-Dec-2026 =
 * Fixed: Required fields hidden by conditional logic no longer block the form from being submitted.
